@@ -69,17 +69,16 @@ function saveWishes() {
   }
 }
 function renderWishes() {
+  const canManageWishes = document.body.classList.contains("is-owner");
   wishlistGrid.innerHTML = wishes.map(wish => `
     <article class="wish-card"${wish.link ? ` data-wish-url="${escapeHTML(wish.link)}" role="link" tabindex="0" aria-label="Open ${escapeHTML(wish.name)} product page in a new tab"` : ""}>
-      <div class="wish-card-top"><span>♡ A LITTLE WISH</span><div class="wish-card-controls"><button type="button" class="wish-edit" data-wish-edit="${escapeHTML(wish.id)}" aria-label="Edit ${escapeHTML(wish.name)}">Edit ✎</button><button type="button" class="wish-delete" data-wish-delete="${escapeHTML(wish.id)}" aria-label="Remove ${escapeHTML(wish.name)}">×</button></div></div>
+      <div class="wish-card-top"><span>♡ A LITTLE WISH</span>${canManageWishes ? `<div class="wish-card-controls"><button type="button" class="wish-edit" data-wish-edit="${escapeHTML(wish.id)}" aria-label="Edit ${escapeHTML(wish.name)}">Edit ✎</button><button type="button" class="wish-delete" data-wish-delete="${escapeHTML(wish.id)}" aria-label="Remove ${escapeHTML(wish.name)}">×</button></div>` : ""}</div>
       ${wish.photo ? `<div class="wish-photo-link"><img class="wish-card-photo" src="${escapeHTML(wish.photo)}" alt="${escapeHTML(wish.name)}"></div>` : ""}
       <h3>${escapeHTML(wish.name)}</h3>
       <p class="wish-brand">${escapeHTML(wish.brand || wish.category || "On my radar")}</p>
       ${wish.price ? `<p class="wish-price">${escapeHTML(wish.price)}</p>` : ""}
       ${wish.notes ? `<p class="wish-notes">${escapeHTML(wish.notes)}</p>` : ""}
-      <div class="wish-actions">
-        <button type="button" data-wish-got="${escapeHTML(wish.id)}">I got it! ✧</button>
-      </div>
+      ${canManageWishes ? `<div class="wish-actions"><button type="button" data-wish-got="${escapeHTML(wish.id)}">I got it! ✧</button></div>` : ""}
     </article>`).join("");
   wishlistEmpty.hidden = wishes.length > 0;
 }
@@ -918,6 +917,7 @@ function applyOwnerView(user) {
     : "You can browse the shared archive. Sign in with your email to manage your pieces and outfits.";
   document.querySelector('[data-view="measurements"]').hidden = !signedInUser;
   document.querySelector('[data-view="fragrances"]').hidden = false;
+  renderWishes();
   if (!signedInUser && activeView === "measurements") setView("closet");
 }
 
