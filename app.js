@@ -422,19 +422,24 @@ function saveFragrances() {
 function renderFragrances() {
   const term = (document.getElementById("fragranceSearch")?.value || "").trim().toLowerCase();
   const filter = document.getElementById("fragranceFilter")?.value || "All";
-  const filtered = fragrances.filter(item => (filter === "All" || item.status === filter) && [item.name,item.brand,item.family,item.occasion,item.notes].join(" ").toLowerCase().includes(term));
-  fragranceGrid.innerHTML = filtered.map(item => `
+  const canManage = document.body.classList.contains("is-owner");
+  const filtered = fragrances.filter(item => (filter === "All" || (filter === "Owned" ? (!item.status || item.status === "Owned") : item.status === filter)) && [item.name,item.brand,item.family,item.occasion,item.notes].join(" ").toLowerCase().includes(term));
+  fragranceGrid.innerHTML = filtered.map(item => {
+    const status = item.status === "Wishlist" ? "WISH LIST" : item.status === "Finished" ? "FINISHED" : item.restockCount > 0 ? "RESTOCKED · " + item.restockCount : "IN ROTATION";
+    const management = canManage ? `<div class="fragrance-actions"><button type="button" data-fragrance-edit="${escapeHTML(item.id)}">Edit ✎</button><button type="button" data-fragrance-delete="${escapeHTML(item.id)}">Delete ×</button>${item.status === "Finished" ? `<button type="button" data-fragrance-restock="${escapeHTML(item.id)}">Restock ↻</button>` : item.status !== "Wishlist" ? `<button type="button" data-fragrance-finished="${escapeHTML(item.id)}">Mark finished ✓</button>` : ""}</div>` : "";
+    return `
     <article class="fragrance-card">
-      <div class="fragrance-card-top"><span>✧ SCENT FILE</span><span class="fragrance-status">${escapeHTML(item.status === "Wishlist" ? "WISH LIST" : "IN MY COLLECTION")}</span></div>
+      <div class="fragrance-card-top"><span>✧ SCENT FILE</span><span class="fragrance-status">${escapeHTML(status)}</span></div>
       <div class="fragrance-bottle" aria-hidden="true">✧</div>
       <p class="item-brand">${escapeHTML(item.brand || "FRAGRANCE")}</p>
       <h3>${escapeHTML(item.name)}</h3>
       <p class="fragrance-family">${escapeHTML(item.family || "Scent family not set")}</p>
       ${item.occasion ? `<p class="item-detail">Best for: ${escapeHTML(item.occasion)}</p>` : ""}
       ${item.notes ? `<p class="fragrance-notes">${escapeHTML(item.notes)}</p>` : ""}
-      <div class="fragrance-actions"><button type="button" data-fragrance-edit="${escapeHTML(item.id)}">Edit ✎</button><button type="button" data-fragrance-delete="${escapeHTML(item.id)}">Delete ×</button></div>
-    </article>`).join("");
-  fragranceEmpty.hidden = fragrances.length > 0;
+      ${management}
+    </article>`;
+  }).join("");
+  fragranceEmpty.hidden = filtered.length > 0;
   fragranceEmpty.querySelector("h2").textContent = term || filter !== "All" ? "No scents found." : "Your scent story starts here.";
   fragranceEmpty.querySelector("p").textContent = term || filter !== "All" ? "Try another search or filter." : "Add the fragrances you wear, love, or have been wanting to try.";
   document.getElementById("openFragranceEmpty").hidden = fragrances.length > 0 || !!term || filter !== "All";
@@ -486,17 +491,30 @@ document.getElementById("fragranceSearch").addEventListener("input", renderFragr
 document.getElementById("fragranceFilter").addEventListener("change", renderFragrances);
 fragranceForm.addEventListener("submit", event => {
   event.preventDefault();
-  const item = { id: editingFragranceId || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), name: document.getElementById("fragranceName").value.trim(), brand: document.getElementById("fragranceBrand").value.trim(), status: document.getElementById("fragranceStatus").value, family: document.getElementById("fragranceFamily").value, occasion: document.getElementById("fragranceOccasion").value, notes: document.getElementById("fragranceNotes").value.trim() };
+  const existing = editingFragranceId ? fragrances.find(entry => entry.id === editingFragranceId) : null;
+  const item = { ...(existing || {}), id: editingFragranceId || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())), name: document.getElementById("fragranceName").value.trim(), brand: document.getElementById("fragranceBrand").value.trim(), status: document.getElementById("fragranceStatus").value, family: document.getElementById("fragranceFamily").value, occasion: document.getElementById("fragranceOccasion").value, notes: document.getElementById("fragranceNotes").value.trim() };
   const previous = [...fragrances];
   if (editingFragranceId) fragrances = fragrances.map(entry => entry.id === editingFragranceId ? item : entry);
   else fragrances.unshift(item);
   if (saveFragrances()) { fragranceDialog.close(); setView("fragrances"); } else fragrances = previous;
 });
 fragranceGrid.addEventListener("click", event => {
+  if (!document.body.classList.contains("is-owner")) return;
   const edit = event.target.closest("[data-fragrance-edit]");
   const remove = event.target.closest("[data-fragrance-delete]");
+  const finish = event.target.closest("[data-fragrance-finished]");
+  const restock = event.target.closest("[data-fragrance-restock]");
   if (edit) { const item = fragrances.find(entry => entry.id === edit.dataset.fragranceEdit); if (item) openFragranceDialog(item); return; }
-  if (remove) { const item = fragrances.find(entry => entry.id === remove.dataset.fragranceDelete); if (!item) return; if (!confirm("Delete " + item.name + " from your fragrance library?")) return; const previous = [...fragrances]; fragrances = fragrances.filter(entry => entry.id !== item.id); if (!saveFragrances()) fragrances = previous; renderFragrances(); }
+  if (remove) { const item = fragrances.find(entry => entry.id === remove.dataset.fragranceDelete); if (!item) return; if (!confirm("Delete " + item.name + " from your fragrance library?")) return; const previous = [...fragrances]; fragrances = fragrances.filter(entry => entry.id !== item.id); if (!saveFragrances()) fragrances = previous; renderFragrances(); return; }
+  if (finish || restock) {
+    const id = (finish || restock).dataset.fragranceFinished || (finish || restock).dataset.fragranceRestock;
+    const previous = fragrances.map(entry => ({ ...entry }));
+    fragrances = fragrances.map(entry => entry.id !== id ? entry : finish
+      ? { ...entry, status: "Finished", finishedAt: new Date().toISOString() }
+      : { ...entry, status: "Owned", restockCount: (Number(entry.restockCount) || 0) + 1, lastRestockedAt: new Date().toISOString() });
+    if (!saveFragrances()) fragrances = previous;
+    renderFragrances();
+  }
 });
 
 
